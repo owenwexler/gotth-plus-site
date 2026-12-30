@@ -11,9 +11,9 @@ import (
 )
 
 func main() {
-	env := config.GetEnv()
+	path := config.GetDatabasePath()
 
-	db, err := database.ConnectDb(env.DatabasePath)
+	db, err := database.ConnectDb(path)
 	if err != nil {
 		slog.Error("database connection failed", "err", err)
 		os.Exit(1)
@@ -31,5 +31,5 @@ func main() {
 		os.Exit(1)
 	}
 
-	slog.Info("schema is up to date", "database", env.DatabasePath)
+	slog.Info("schema is up to date", "database", path)
 }

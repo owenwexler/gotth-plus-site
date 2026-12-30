@@ -17,7 +17,7 @@ deploy is the test of this guide. The [troubleshooting](#troubleshooting) sectio
 | `caddy` | `caddy:2`, ports 80 and 443 | Issues and renews the TLS certificate, and forwards requests to `app`. |
 | data | the Docker volume `data`, mounted at `/data` | The SQLite database `app.db` and its WAL files. Back this up. |
 
-The server sets `GoEnv=production` in the image. That turns on HSTS, `Secure` cookies, JSON logs and the
+The image sets `GoEnv=production` and `ListenHost=0.0.0.0`, which a container needs. Production turns on HSTS, `Secure` cookies, JSON logs and the
 strict rate limits, and it has no development-only routes.
 
 ## Before you start
@@ -42,7 +42,8 @@ git clone <your repository URL> gotth-plus-site
 cd gotth-plus-site
 ```
 
-**2. Start the stack.** `SITE_ADDRESS` is the domain name only, without `https://`.
+**2. Start the stack.** `SITE_ADDRESS` is the domain name only, without `https://`. Caddy gets a certificate for it,
+and the app gets it as `AllowedHosts`: a request for any other hostname is refused with a 421.
 
 ```bash
 SITE_ADDRESS=example.com docker compose up -d --build
@@ -88,6 +89,14 @@ Note the commit you are running first (`git rev-parse --short HEAD`), so you can
 
 Schema changes must be additive (new tables, new nullable columns) so the previous version still works
 during a rollback. Take a [backup](#backups) before any change that rewrites data.
+
+**From a version before GOTTH+ 1.1:** the app now needs `AllowedHosts` and `ListenHost`. The compose file and the image
+set both, so `git pull` and the commands above are enough. If you run the image in another way, set
+`AllowedHosts` yourself before you update, or the new version does not start. The database file keeps its mode; the
+volume is only readable through Docker, but `chmod 600` does no harm.
+
+Browsers keep the CSS and the scripts for an hour, so a visitor may see the new pages with the old styles for that
+long. If a CDN is in front of the site, purge it after the deploy.
 
 ## Backups
 
@@ -155,6 +164,8 @@ Before you deploy, check your platform's documentation for:
    rate limiter sees the real client.
 5. **A health check** on `GET /healthz`.
 6. **Port 8080** (the image's `Port`), or the platform's port setting.
+7. **`AllowedHosts`** set to every hostname the site is served on, including the platform's own one if you use it.
+   The server does not start without it.
 
 Read [Behind a proxy](#behind-a-proxy) before you rely on a platform's proxy: find out which address
 the proxy connects from, and trust only that range.
@@ -168,6 +179,8 @@ the proxy connects from, and trust only that range.
 | `no such table: page_votes` | `migrate` did not run or failed. Check `docker compose logs migrate`. |
 | The site loads with no styles | `static/output.css` is built by the image. If you build locally, run `make css`. |
 | `app` exits at start with `GoEnv must be "development" or "production"` | The environment has an unknown `GoEnv`. The image sets `production`; check overrides. |
+| `app` exits at start with `AllowedHosts must be set in production` | Set `AllowedHosts` to the domain name. The compose file does it from `SITE_ADDRESS`. |
+| Every page answers `421 Misdirected Request` | The site is opened under a hostname that is not in `AllowedHosts`, or the proxy replaces the `Host` header. |
 | `TrustedProxies: ... is not an IP address or CIDR network` | A value in `TrustedProxies` is not valid. Use comma-separated IPs or CIDRs. |
 | The certificate is not issued | DNS does not point at the server yet, or ports 80 and 443 are blocked. `docker compose logs caddy` says which. |
 | Browser shows an HSTS error after a test on another subdomain | HSTS is sent with `includeSubDomains`. Every subdomain must serve HTTPS before you deploy. |

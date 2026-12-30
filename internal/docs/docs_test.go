@@ -63,8 +63,10 @@ func TestCatalogIsWellFormed(t *testing.T) {
 		}
 	}
 
-	if !slugs["deployment"] {
-		t.Error("the deployment page must exist: the site links to it")
+	for _, slug := range []string{"deployment", "changelog"} {
+		if !slugs[slug] {
+			t.Errorf("the %s page must exist: the site links to it", slug)
+		}
 	}
 }
 

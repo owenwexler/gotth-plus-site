@@ -4,6 +4,9 @@ package docs
 
 import "strings"
 
+// Version is the GOTTH+ release the documentation describes and the site runs on.
+const Version = "1.1"
+
 // Block is one piece of a section. Kind is "p" (Text), "code" (Text), "ul" (Items), "table" (Head, Rows)
 // or "links" (Links).
 type Block struct {

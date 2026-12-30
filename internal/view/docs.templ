@@ -1,6 +1,8 @@
 package view
 
 import (
+	"strings"
+
 	"github.com/owenwexler/gotth-plus-site/internal/docs"
 	"github.com/owenwexler/gotth-plus-site/internal/model"
 	"github.com/owenwexler/gotth-plus-site/internal/styles"
@@ -67,12 +69,13 @@ templ DocsNav(current string) {
 	</div>
 }
 
-// DocBlock renders one block of a section. Kind is "p", "code", "ul", "table" or "links".
+// DocBlock renders one block of a section. Kind is "p", "code", "ul", "table" or "links". Code and tables can be
+// wider than the page, so they take the keyboard focus: that is how they are scrolled without a mouse.
 templ DocBlock(b docs.Block) {
 	if b.Kind == "p" {
 		<p class="text-base leading-relaxed text-neutral-200">{ b.Text }</p>
 	} else if b.Kind == "code" {
-		<pre class="overflow-x-auto rounded-xl border border-white/15 bg-black/40 p-4 text-sm leading-relaxed text-neutral-100"><code>{ b.Text }</code></pre>
+		<pre tabindex="0" role="group" aria-label="Code" class="overflow-x-auto rounded-xl border border-white/15 bg-black/40 p-4 text-sm leading-relaxed text-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"><code>{ b.Text }</code></pre>
 	} else if b.Kind == "ul" {
 		<ul class="list-disc space-y-2 pl-6 text-base leading-relaxed text-neutral-200 marker:text-neutral-500">
 			for _, item := range b.Items {
@@ -91,7 +94,7 @@ templ DocBlock(b docs.Block) {
 			}
 		</ul>
 	} else if b.Kind == "table" {
-		<div class="overflow-x-auto rounded-xl border border-white/15">
+		<div tabindex="0" role="group" aria-label={ "Table: " + strings.Join(b.Head, ", ") } class="overflow-x-auto rounded-xl border border-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
 			<table class="w-full text-left text-sm">
 				<thead class="bg-white/5 text-neutral-300">
 					<tr>

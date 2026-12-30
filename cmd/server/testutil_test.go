@@ -21,6 +21,12 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, "chdir to project root:", err)
 		os.Exit(1)
 	}
+	for _, check := range beforeTests {
+		if err := check(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+	}
 	code := m.Run()
 	for _, cleanup := range afterTests {
 		cleanup()
@@ -28,7 +34,10 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// afterTests run once, after every test in the package.
+// beforeTests run once, before the first test; an error stops the run (the e2e build checks E2E_BROWSERS).
+var beforeTests []func() error
+
+// afterTests run once, after every test in the package (the e2e build adds the browsers' shutdown).
 var afterTests []func()
 
 // newTestApp builds the real handler (every route behind every middleware) on a throwaway database.
@@ -46,7 +55,12 @@ func newTestApp(t *testing.T, env config.Env) (http.Handler, *gorm.DB) {
 		t.Fatalf("migrate test db: %v", err)
 	}
 
-	return app.NewHandler(env, db), db
+	handler, err := app.NewHandler(env, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return handler, db
 }
 
 var devEnv = config.Env{GoEnv: "development", Port: "0"}

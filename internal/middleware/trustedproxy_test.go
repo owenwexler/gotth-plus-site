@@ -62,3 +62,24 @@ func TestTrustedProxyWithoutNetworksIsANoOp(t *testing.T) {
 	req.Header.Set("X-Forwarded-For", "198.51.100.1")
 	h.ServeHTTP(httptest.NewRecorder(), req)
 }
+
+// A proxy that adds a header line of its own, after one the client wrote, must not hand the client control
+// of its address.
+func TestTrustedProxyReadsEveryHeaderLine(t *testing.T) {
+	_, proxy, err := net.ParseCIDR("10.0.0.0/8")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	handler := TrustedProxy([]*net.IPNet{proxy})(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { got = r.RemoteAddr }))
+
+	req := httptest.NewRequest("GET", "/", nil)
+	req.RemoteAddr = "10.0.0.2:5000"
+	req.Header.Add("X-Forwarded-For", "203.0.113.99") // forged
+	req.Header.Add("X-Forwarded-For", "198.51.100.7") // the proxy's
+	handler.ServeHTTP(httptest.NewRecorder(), req)
+
+	if got != "198.51.100.7:0" {
+		t.Errorf("RemoteAddr = %q, want the address the proxy added", got)
+	}
+}
