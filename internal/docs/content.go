@@ -313,7 +313,7 @@ posts, err := flight.Do(ctx, &popular, "posts", 5*time.Second,
 					}},
 					{Title: "Optimistic updates", Blocks: []Block{
 						P("hx-optimistic makes the page change the moment someone clicks, before the server answers, and undoes the change if the request fails. A toggle such as a done checkbox or a like button feels instant even on a slow connection, while the server stays the source of truth: its response still replaces the target when it arrives. The extension is loaded on every page, and an element opts in with a data-optimistic attribute that holds a JSON config saying what to change on its hx-target."),
-						P("For toggles, optimistic.Flip builds that config (it was called OptimisticFlip before 1.1). The target carries its state as a data attribute, and flipping that attribute is the whole optimistic update, so style the target from it with Tailwind's data-[done=true]: variants. If the request fails on the network, the extension rolls the change back. If the server answers with an error toast, app.js restores the old value instead, because htmx then treats the response as a swap rather than an error, and the extension's own rollback never runs. A native checkbox flips itself on click, so app.js also sets a checkbox inside the target back from its data-done attribute. Use done as the key for checkbox toggles, or extend that line in app.js."),
+						P("For toggles, optimistic.Flip builds that config (its old name, OptimisticFlip, is deprecated: it still works in 1.1 and will be removed in a future version). The target carries its state as a data attribute, and flipping that attribute is the whole optimistic update, so style the target from it with Tailwind's data-[done=true]: variants. If the request fails on the network, the extension rolls the change back. If the server answers with an error toast, app.js restores the old value instead, because htmx then treats the response as a swap rather than an error, and the extension's own rollback never runs. A native checkbox flips itself on click, so app.js also sets a checkbox inside the target back from its data-done attribute. Use done as the key for checkbox toggles, or extend that line in app.js."),
 						Code("<li id=\"task-1\" data-done=\"false\" class=\"data-[done=true]:line-through\">\n  <input type=\"checkbox\" hx-post=\"/tasks/1/toggle\" hx-target=\"#task-1\" hx-swap=\"outerHTML\"\n         data-optimistic={ optimistic.Flip(\"done\", false) }/>\n  Write the docs\n</li>"),
 						P("Only use it where the server almost always agrees, and where a brief flicker back on failure is acceptable. Never use it for anything the user must not see succeed before it really has, such as a payment."),
 					}},
@@ -715,7 +715,6 @@ posts, err := flight.Do(ctx, &popular, "posts", 5*time.Second,
 					{Title: "1.1: breaking changes", Blocks: []Block{
 						Table([]string{"Change", "What to do"},
 							[]string{"Go 1.27.5 is required.", "Update Go, go.mod, and the Go image in your Dockerfile and CI."},
-							[]string{"optimistic.OptimisticFlip is now optimistic.Flip. The old name is gone.", "Rename the calls. The arguments and the result are the same."},
 							[]string{"AllowedHosts is required in production. The server doesn't start without it, and answers 421 to any other host.", "Set it to your hostnames, for example AllowedHosts=example.com,www.example.com. /healthz is exempt."},
 							[]string{"The server listens on 127.0.0.1 instead of every interface.", "Behind a proxy on the same machine, nothing. In a container, or where another machine connects, set ListenHost=0.0.0.0."},
 							[]string{"app.NewHandler(env, db, c) is app.NewHandler(env, app.Deps{DB: db, Cache: c, Background: tasks}), and it returns an error too.", "Update main.go and your tests. See newHandler in cmd/server/testutil_test.go."},
@@ -728,6 +727,11 @@ posts, err := flight.Do(ctx, &popular, "posts", 5*time.Second,
 							[]string{"static/input.css and dotfiles under static/ answer 404.", "Nothing, unless you served one on purpose."},
 							[]string{"The browser-test harness takes a browser: newPage(t, b) and newE2EApp(t, b).", "Wrap each browser test in inEachBrowser(t, func(t *testing.T, b engine) { ... })."},
 							[]string{"The browser tests run in Chromium and Firefox by default.", "Run make e2e-install again, or set E2E_BROWSERS=chromium. In CI, all three engines always run."},
+						),
+					}},
+					{Title: "1.1: deprecated", Blocks: []Block{
+						UL(
+							"optimistic.OptimisticFlip is now optimistic.Flip. The old name still works in 1.1, but it will be removed in a future version, so rename the calls. The arguments and the result are the same.",
 						),
 					}},
 					{Title: "1.1: added", Blocks: []Block{
