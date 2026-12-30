@@ -26,6 +26,8 @@ services:
       # Caddy is the only peer that reaches the app, so its network is the trusted proxy: the rate limiter
       # then keys on the client address Caddy forwards, not on Caddy (DEPLOYMENT.md, "Behind a proxy").
       TrustedProxies: "172.28.0.0/16"
+      # The hostname the site answers to; any other gets 421. The app does not start without it.
+      AllowedHosts: ${SITE_ADDRESS:?set SITE_ADDRESS to the domain name, for example example.com}
     networks: [web]
     read_only: true
     cap_drop: [ALL]

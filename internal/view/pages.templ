@@ -39,6 +39,7 @@ templ Home() {
 
 templ Hero() {
 	<section class="flex max-w-2xl flex-col items-center gap-6 text-center" aria-labelledby="hero-title">
+		<a href="/docs/changelog" class="rounded-full border border-white/20 px-4 py-1.5 text-sm text-neutral-200 hover:border-white/40 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">GOTTH+ { docs.Version } is here: see what changed</a>
 		<h1 id="hero-title" class="text-7xl font-semibold tracking-tighter sm:text-9xl">GOTTH<span class="text-neutral-400">+</span></h1>
 		<p class="max-w-lg text-lg leading-relaxed text-neutral-200 sm:text-xl">Go, Templ, Tailwind and HTMX, ready for production.</p>
 		<p class="max-w-xl text-sm leading-relaxed text-neutral-400">A secure, opinionated starting point for server-rendered web apps. No Node, no npm and no bundler. The server owns the state and sends HTML; the browser does only what HTML cannot.</p>
@@ -98,8 +99,8 @@ templ Features() {
 		@FeatureCard("02 / Views", "Type-safe HTML", "Templ components are compiled Go. Output is escaped by context, so hostile input is shown as text, never run.")
 		@FeatureCard("03 / Interaction", "htmx first", "Forms and navigation swap fragments from the server. Failures show a toast, never silence, and links preload on hover.")
 		@FeatureCard("04 / Client state", "A little Alpine", "Alpine's CSP build keeps client-only state, such as a copy button, without eval or inline scripts.")
-		@FeatureCard("05 / Security", "Secure by default", "A strict Content-Security-Policy, CSRF tokens, cross-origin checks, per-client rate limits and body caps, with HSTS in production.")
-		@FeatureCard("06 / Quality", "Tested at every layer", "Unit tests, integration tests through the real middleware, and browser tests for focus rings, toasts, phone layouts and the site's own flows.")
+		@FeatureCard("05 / Security", "Secure by default", "A strict Content-Security-Policy, CSRF tokens, cross-origin checks, per-client rate limits, an allow list of hostnames and body caps, with HSTS in production.")
+		@FeatureCard("06 / Quality", "Tested at every layer", "Unit tests, integration tests through the real middleware, and browser tests in Chromium, Firefox and WebKit for focus rings, toasts, phone layouts and your own flows.")
 	</section>
 }
 
@@ -140,6 +141,8 @@ templ Footer() {
 			<a class="underline underline-offset-4 hover:text-white" href="/docs">Docs</a>
 			·
 			<a class="underline underline-offset-4 hover:text-white" href="/docs/deployment">Deployment</a>
+			·
+			<a class="underline underline-offset-4 hover:text-white" href="/docs/changelog">Changelog</a>
 		</p>
 		<p class="mt-3">This open-source library is presented as-is with no additional warranty whether express or implied.</p>
 	</footer>

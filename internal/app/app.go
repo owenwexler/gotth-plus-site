@@ -5,11 +5,12 @@ package app
 import (
 	"log/slog"
 	"net/http"
-	"strings"
+	"time"
 
 	"github.com/go-playground/validator/v10"
 	"gorm.io/gorm"
 
+	"github.com/owenwexler/gotth-plus-site/internal/assets"
 	"github.com/owenwexler/gotth-plus-site/internal/config"
 	"github.com/owenwexler/gotth-plus-site/internal/csrf"
 	"github.com/owenwexler/gotth-plus-site/internal/factory"
@@ -19,61 +20,78 @@ import (
 	"github.com/owenwexler/gotth-plus-site/internal/requestid"
 )
 
-// NewHandler wires the dependencies, registers every route, and wraps them in the global middleware.
-func NewHandler(env config.Env, db *gorm.DB) http.Handler {
-	return buildHandler(env, newMux(env, db))
+// NewHandler registers every route and wraps them in the global middleware. It fails when the static files
+// cannot be found.
+func NewHandler(env config.Env, db *gorm.DB) (http.Handler, error) {
+	mux, err := newMux(env, db)
+	if err != nil {
+		return nil, err
+	}
+
+	return buildHandler(env, mux), nil
 }
 
 // newMux wires the dependencies and registers every route. Register new routes here.
-func newMux(env config.Env, db *gorm.DB) *http.ServeMux {
+//
+// Every route that serves a page or changes something goes through web, which adds and checks the CSRF
+// token. Static files and the health check do not: they need no token, and a cookie would keep a CDN from
+// caching them.
+func newMux(env config.Env, db *gorm.DB) (*http.ServeMux, error) {
+	files := assets.Options{Private: []string{"input.css"}} // Tailwind's source
+	if env.IsProduction() {
+		files.MaxAge = staticMaxAge
+	}
+	static, err := assets.New("static", files)
+	if err != nil {
+		return nil, err
+	}
+	web := csrf.Middleware(env.IsProduction())
+
 	validate := validator.New()
 
 	voteRepo := repository.NewVoteRepository(db)
 	healthHandler := handler.NewHealthHandler(db)
 
 	mux := http.NewServeMux()
-	mux.Handle("GET /static/", http.StripPrefix("/static/", staticFiles("static")))
+	mux.Handle("GET /static/", http.StripPrefix("/static/", static))
 	mux.HandleFunc("GET /healthz", healthHandler.Check)
 	// {$} matches "/" only, so unknown paths 404 instead of rendering the home page
-	mux.HandleFunc("GET /{$}", factory.RenderHome())
+	mux.Handle("GET /{$}", web(factory.RenderHome()))
+	// everything else: a 404, but only after the CSRF check, as for a route that exists
+	mux.Handle("/", web(http.NotFoundHandler()))
 
-	mux.HandleFunc("GET /docs", factory.RenderDocsIndex())
-	mux.HandleFunc("GET /docs/{slug}", factory.RenderDoc(voteRepo))
-	mux.HandleFunc("POST /docs/{slug}/vote", factory.Vote(voteRepo, validate))
+	mux.Handle("GET /docs", web(factory.RenderDocsIndex()))
+	mux.Handle("GET /docs/{slug}", web(factory.RenderDoc(voteRepo)))
+	mux.Handle("POST /docs/{slug}/vote", web(factory.Vote(voteRepo, validate)))
 
-	mux.HandleFunc("POST /try/command", factory.Command(validate))
+	mux.Handle("POST /try/command", web(factory.Command(validate)))
 
-	return mux
+	return mux, nil
 }
 
-// staticFiles serves the files in dir, but never a directory listing.
-func staticFiles(dir string) http.Handler {
-	files := http.FileServer(http.Dir(dir))
-
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "" || strings.HasSuffix(r.URL.Path, "/") {
-			http.NotFound(w, r)
-			return
-		}
-		files.ServeHTTP(w, r)
-	})
-}
+// staticMaxAge is how long browsers and a CDN use a static file without asking again. The names carry no
+// version, so a deploy takes this long to reach everybody (or purge the CDN).
+const staticMaxAge = time.Hour
 
 // MaxBodyBytes caps every request body; raise it for routes that accept uploads.
 const MaxBodyBytes = 1 << 20
 
 // buildHandler wraps the mux in the global middleware. Outermost runs first, so cheap rejections
-// (rate limit, cross-origin, body size, CSRF) happen before any handler work.
+// (host, rate limit, cross-origin, body size) happen before any handler work. The CSRF check is per route
+// (web in newMux), so files and health checks carry no cookie.
 func buildHandler(env config.Env, mux http.Handler) http.Handler {
 	// Limits are per client IP. Development is far looser so test suites and live reload don't trip them.
 	limits := middleware.RateLimits{
 		All:       middleware.Limit{Rate: 20, Burst: 60},
 		Mutations: middleware.Limit{Rate: 5, Burst: 20},
+		// a page asks for all of its files at once
+		Static: middleware.Limit{Rate: 100, Burst: 300},
 	}
 	if !env.IsProduction() {
 		limits = middleware.RateLimits{
 			All:       middleware.Limit{Rate: 1000, Burst: 2000},
 			Mutations: middleware.Limit{Rate: 500, Burst: 1000},
+			Static:    middleware.Limit{Rate: 1000, Burst: 2000},
 		}
 	}
 
@@ -89,11 +107,14 @@ func buildHandler(env config.Env, mux http.Handler) http.Handler {
 		}
 	}
 
-	handler := csrf.Middleware(env.IsProduction())(mux)
-	handler = middleware.MaxBodyBytes(MaxBodyBytes)(handler)
+	handler := middleware.MaxBodyBytes(MaxBodyBytes)(mux)
 	handler = crossOrigin.Handler(handler)
 	handler = middleware.RateLimit(limits)(handler)
+	// inside compression and the headers, so the 500 for a panic is an ordinary response
+	handler = middleware.Recover(handler)
 	handler = middleware.Compress(handler)
+	// inside the security headers, so a refusal carries them too; probes call /healthz by address
+	handler = middleware.AllowedHosts(env.AllowedHosts, "/healthz")(handler)
 	handler = middleware.SecurityHeaders(env.IsProduction())(handler)
 	handler = requestid.Middleware(handler)
 	// outermost, so the request ID, logs and the rate limit all see the real client address

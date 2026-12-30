@@ -11,6 +11,8 @@ import (
 // so the right-most entry that is not itself trusted is the client. Entries to its left were written by
 // the client and are ignored. Requests from any other peer are left alone, so a forged header changes nothing.
 //
+// A proxy may add a header line of its own instead of extending the client's, so all of the lines count.
+//
 // The rate limiter and the request log read RemoteAddr, so they see the client rather than the proxy.
 func TrustedProxy(trusted []*net.IPNet) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
@@ -20,7 +22,7 @@ func TrustedProxy(trusted []*net.IPNet) func(http.Handler) http.Handler {
 
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if peer := hostIP(r.RemoteAddr); peer != nil && contains(trusted, peer) {
-				if client := forwardedClient(r.Header.Get("X-Forwarded-For"), trusted); client != nil {
+				if client := forwardedClient(strings.Join(r.Header.Values("X-Forwarded-For"), ","), trusted); client != nil {
 					r.RemoteAddr = net.JoinHostPort(client.String(), "0")
 				}
 			}

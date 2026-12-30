@@ -56,7 +56,9 @@ static/               input.css, built CSS, fonts, icons
 - Define repository/service **interfaces** at the consumer so handlers are testable with fakes.
 - Pass `r.Context()` all the way to the database. Never use `context.Background()` inside a request.
 - Return sentinel errors (`ErrNotFound`, `ErrConflict`, …) from repositories and map them to HTTP
-  status codes in one place. Use `errors.Is`.
+  status codes in one place (`apperr.Status`). Use `errors.Is`. An outage is never "not found".
+- Constructors return structs (`*GreetingService`); the consumer declares the small interface it needs.
+- Never start a bare `go` from a request: use `internal/background`, or shutdown cuts the work off and a panic stops the server.
 - Wrap errors with context: `fmt.Errorf("create task: %w", err)`. Don't `panic` in request paths.
 
 ## 4. Templ
@@ -130,7 +132,7 @@ static/               input.css, built CSS, fonts, icons
       ReadTimeout:       10 * time.Second,
       WriteTimeout:      30 * time.Second,
       IdleTimeout:       60 * time.Second,
-      MaxHeaderBytes:    1 << 20,
+      MaxHeaderBytes:    32 << 10,
   }
   ```
 - Graceful shutdown: `signal.NotifyContext` + `srv.Shutdown(ctx)`.
@@ -156,7 +158,8 @@ static/               input.css, built CSS, fonts, icons
 - Use `hx-boost` for progressive enhancement of links/forms where full navigations would otherwise occur.
 - Prefetch with htmx's `preload` extension (loaded on `<body>` in this stack): `preload` or `preload="mouseover"` on links
   and `hx-get` elements whose GET is cheap and side-effect free (tabs, pagination, next pages). Use it sparingly: a
-  preload is a real request (it carries `HX-Preloaded: true`) even if the user never clicks.
+  preload is a real request (it carries `HX-Preloaded: true`) even if the user never clicks. It only helps if the
+  browser may cache the answer: `csrf.Middleware` allows a preload five seconds and every other page none.
 - Set explicit `width`/`height` on images, `loading="lazy"` below the fold, prefer SVG/AVIF/WebP.
 
 ## 8. Security
@@ -251,13 +254,15 @@ Before finishing a task, verify:
 
 **GOTTH+ site** — the marketing and documentation site for GOTTH+, built with GOTTH+ and deployed as its docs describe. Pages are Templ components; documentation is Go data in `internal/docs/content.go`; the one database table is `page_votes` (the "was this page helpful?" counts).
 
-- Module: `github.com/owenwexler/gotth-plus-site`. Entry: `cmd/server/main.go`. Migrations: `cmd/migrate/main.go` (run `make migrate`; the server never migrates). Config via `.env` (`GoEnv`, `Port`, `DatabasePath`, `TrustedProxies`); see `.env.example`.
-- No Node and no npm: Tailwind is the standalone CLI (v4). The htmx, preload, Alpine (CSP) and hx-optimistic files are committed in `static/js`; `make js` re-downloads exactly the pinned versions in the Makefile. Never run it in a production build.
+- Module: `github.com/owenwexler/gotth-plus-site`. Entry: `cmd/server/main.go`. Migrations: `cmd/migrate/main.go` (run `make migrate`; the server never migrates). Config via `.env` (`GoEnv`, `Port`, `ListenHost`, `AllowedHosts`, `DatabasePath`, `TrustedProxies`); see `.env.example`. `config.parse` reports every problem at once; production needs `AllowedHosts`. The migrator reads only `DatabasePath` (`config.GetDatabasePath`), so it runs without the server's settings.
+- No Node and no npm: Tailwind is the standalone CLI (v4). The htmx, preload, Alpine (CSP) and hx-optimistic files are committed in `static/js`; `make js` re-downloads exactly the pinned versions in the Makefile. `js-checksums.txt` holds the reviewed hashes. Never run it in a production build.
 - Dev: `make setup` once, then `make dev` (live reload at http://localhost:7331). Before finishing: `make check`, which runs generate, format, vet, and `make test` (unit, integration and browser tests with `-tags e2e`).
 - Templ: `templ` must be v0.3.1070 (the version in `go.mod`). Install it with `go install github.com/a-h/templ/cmd/templ@v0.3.1070`. A different version regenerates files that differ.
-- Routes: `newMux` in `internal/app/app.go`. Middleware order is in `buildHandler`: trusted proxies, request ID, security headers, compression, rate limit, cross-origin protection, body limit, CSRF.
+- Routes: `newMux` in `internal/app/app.go`. Wrap every route that serves a page or changes something in `web(...)` (CSRF); static files and `/healthz` stay bare. Middleware order is in `buildHandler`: trusted proxies, request ID, security headers, allowed hosts, compression, recover, rate limit, cross-origin protection, body limit, then CSRF per route.
+- Static files: `internal/assets` serves `static/` with an ETag, compressed once, cached for an hour in production (`staticMaxAge`). `input.css` and dotfiles are 404.
+- Documentation: when GOTTH+ changes, update `internal/docs/content.go`, its changelog page, and `docs.Version`.
 - Handlers are closures in `internal/factory`. `RenderDoc` looks up the page in `internal/docs` first, so `slug` is never trusted as a database key. The vote and command handlers validate with `internal/dto` first.
 - Errors: htmx requests get a toast with `HX-Reswap: none` (`respondWithToast`) or the error page with `HX-Reswap: innerHTML` (`respondWithErrorPage`).
 - Alpine uses the CSP build: components are registered with `Alpine.data` in `static/js/app.js`. Do not use `x-show` on nodes that a boosted navigation swaps in: it writes an inline style, which `style-src 'self'` blocks. The docs menu is driven by the `data-menu` attribute and `input.css` instead.
-- Browser tests: `cmd/server/e2e_helpers_test.go` (the harness), `e2e_generic_test.go` (checks for any app), `e2e_test.go` (this site's flows).
+- Browser tests: Chromium and Firefox, or what `E2E_BROWSERS` selects (`chromium`, `firefox`, `webkit`, `chromium+firefox`, `chromium+firefox+webkit`/`all`, `blood`; CI always runs all three engines). Wrap each in `inEachBrowser(t, func(t *testing.T, b engine) {...})`. `cmd/server/e2e_browsers_test.go` (the selection), `cmd/server/e2e_helpers_test.go` (the harness), `e2e_generic_test.go` (checks for any app), `e2e_test.go` (this site's flows).
 - Deployment: `DEPLOYMENT.md`, `docker-compose.yml`, `deploy/Caddyfile`. The stack needs one instance: the rate limits are in memory and SQLite is one file on a volume.
